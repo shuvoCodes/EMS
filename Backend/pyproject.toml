@@ -1,0 +1,9 @@
+[project]
+name = "edu-expert-backend"
+version = "1.0.0"
+description = "Edu Expert Education Management System Backend API"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
