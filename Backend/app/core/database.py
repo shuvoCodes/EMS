@@ -9,15 +9,24 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
+# SQLAlchemy defaults `postgresql://` to psycopg2, while this project installs
+# psycopg 3. Normalize common PostgreSQL URL forms to the installed driver.
+database_url = settings.DATABASE_URL
+if database_url.startswith("postgres://"):
+    database_url = database_url.replace("postgres://", "postgresql+psycopg://", 1)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
 connect_args = (
     {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
 )
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    database_url,
     connect_args=connect_args,
     echo=False,
     future=True,
+    pool_pre_ping=True,
 )
 
 if settings.DATABASE_URL.startswith("sqlite"):
