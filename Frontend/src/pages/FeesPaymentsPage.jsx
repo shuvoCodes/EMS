@@ -1,304 +1,345 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, MenuItem, Paper, Tab, Tabs, TextField } from '@mui/material';
-import { FaFileInvoiceDollar, FaFilePdf, FaMoneyBillWave, FaSearch } from 'react-icons/fa';
+import { useEffect, useState } from 'react';
+import { Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Tab, Tabs, TextField } from '@mui/material';
+import { FaCreditCard, FaFileInvoiceDollar, FaFilePdf, FaMoneyBillWave, FaReceipt } from 'react-icons/fa';
 import { api, openAuthenticatedBlob } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
-const today = new Date().toISOString().slice(0, 10);
-const monthNames = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
-const money = (value) => `৳ ${Number(value || 0).toLocaleString()}`;
+const GATEWAYS = ['bKash', 'Nagad', 'CellFin', 'SSLCommerz'];
 
 export default function FeesPaymentsPage() {
-  const { user, hasRole } = useAuth();
+  const { hasRole } = useAuth();
   const { showToast } = useToast();
-  const canCollect = hasRole('admin', 'principal', 'accountant');
   const [tab, setTab] = useState(0);
-  const [years, setYears] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [heads, setHeads] = useState([]);
-  const [accounts, setAccounts] = useState([]);
-  const [bills, setBills] = useState([]);
-  const [collection, setCollection] = useState(null);
-  const [checkout, setCheckout] = useState(null);
-  const [report, setReport] = useState([]);
-  const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ year: '', classId: '', studentId: '' });
-  const [billForm, setBillForm] = useState({ fee_head_id: '', billing_month: new Date().getMonth() + 1, fee_amount: '', class_id: '' });
-  const [feeHeadForm, setFeeHeadForm] = useState({ name: '', code: '', default_amount: '', is_monthly: true });
-  const [payment, setPayment] = useState({ student_id: '', fee_bill_id: '', ledger_account_id: '', paid_amount: '', paid_by: 'Guardian/Student', payment_channel: canCollect ? 'Cash' : 'bKash', payment_date: today, payment_note: '', send_sms: false });
-  const [dateRange, setDateRange] = useState({ start_date: today.slice(0, 8) + '01', end_date: today });
 
-  const loadData = async () => {
-    setError('');
-    try {
-      const [headsRes, billRes] = await Promise.all([
-        api.get('/api/v1/fees/heads'),
-        api.get('/api/v1/fees/bills', {
-          params: canCollect
-            ? (filters.year ? { academic_year_id: filters.year } : {})
-            : { student_id: user?.student_profile_id },
-        }),
+  const [years, setYears] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [feeHeads, setFeeHeads] = useState([]);
+  const [bills, setBills] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [collectionReport, setCollectionReport] = useState(null);
+  const [detailStatus, setDetailStatus] = useState([]);
+
+  const [billGen, setBillGen] = useState({ academic_year_id: '', student_id: '', fee_head_id: '', billing_month: 1 });
+  const [counterForm, setCounterForm] = useState({ student_id: '', fee_bill_id: '', ledger_account_id: '', paid_amount: 1500, paid_by: 'Guardian/Student', payment_note: '', send_sms: true });
+  const [lastTrx, setLastTrx] = useState(null);
+  const [onlineForm, setOnlineForm] = useState({ student_id: '', fee_bill_id: '', gateway_name: 'bKash', paid_amount: 1500 });
+  const [pendingInv, setPendingInv] = useState(null);
+
+  const loadAll = async () => {
+    const [yrRes, stRes, headRes, billRes] = await Promise.all([
+      api.get('/api/v1/academic/years'),
+      api.get('/api/v1/students'),
+      api.get('/api/v1/fees/heads'),
+      api.get('/api/v1/fees/bills'),
+    ]);
+    setYears(yrRes.data);
+    setStudents(stRes.data);
+    setFeeHeads(headRes.data);
+    setBills(billRes.data);
+
+    const defYr = yrRes.data[0]?.id || '';
+    const defSt = stRes.data[0]?.id || '';
+    const defHead = headRes.data[0]?.id || '';
+    setBillGen((p) => ({ ...p, academic_year_id: p.academic_year_id || defYr, student_id: p.student_id || defSt, fee_head_id: p.fee_head_id || defHead }));
+    setCounterForm((p) => ({ ...p, student_id: p.student_id || defSt }));
+    setOnlineForm((p) => ({ ...p, student_id: p.student_id || defSt }));
+
+    if (hasRole('admin', 'principal', 'accountant')) {
+      const [acctRes, colRes] = await Promise.all([
+        api.get('/api/v1/accounts/ledger-accounts'),
+        api.get('/api/v1/fees/reports/collection'),
       ]);
-      setHeads(headsRes.data);
-      setBills(billRes.data);
-      if (canCollect) {
-        const [yearsRes, classesRes, studentsRes, accountsRes] = await Promise.all([
-          api.get('/api/v1/academic/years'),
-          api.get('/api/v1/academic/classes'),
-          api.get('/api/v1/students'),
-          api.get('/api/v1/accounts/ledger-accounts'),
-        ]);
-        setYears(yearsRes.data);
-        setClasses(classesRes.data);
-        setStudents(studentsRes.data);
-        setAccounts(accountsRes.data);
-        const yearId = filters.year || yearsRes.data.find((item) => item.is_current)?.id || yearsRes.data[0]?.id || '';
-        setFilters((prev) => ({ ...prev, year: yearId }));
-        setBillForm((prev) => ({ ...prev, fee_head_id: prev.fee_head_id || headsRes.data[0]?.id || '', class_id: prev.class_id || classesRes.data[0]?.id || '' }));
-        setPayment((prev) => ({ ...prev, ledger_account_id: prev.ledger_account_id || accountsRes.data[0]?.id || '' }));
-        if (yearId && !filters.year) {
-          const { data } = await api.get('/api/v1/fees/bills', { params: { academic_year_id: yearId } });
-          setBills(data);
-        }
-      } else if (user?.student_profile_id) {
-        setStudents([{ id: user.student_profile_id, name: user.full_name, student_code: user.username }]);
-        setPayment((prev) => ({ ...prev, student_id: String(user.student_profile_id) }));
-      } else {
-        setError('এই অ্যাকাউন্টের সঙ্গে শিক্ষার্থী প্রোফাইল যুক্ত নেই।');
+      setAccounts(acctRes.data);
+      setCollectionReport(colRes.data);
+      if (acctRes.data[0]) setCounterForm((p) => ({ ...p, ledger_account_id: p.ledger_account_id || acctRes.data[0].id }));
+      if (defYr) {
+        const detRes = await api.get(`/api/v1/fees/reports/detail-payment-status?academic_year_id=${defYr}`);
+        setDetailStatus(detRes.data);
       }
-    } catch (err) {
-      setError(err.response?.data?.detail || 'ফি ও পেমেন্টের তথ্য লোড করা যায়নি।');
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadAll();
   }, []);
 
-  const studentById = useMemo(() => Object.fromEntries(students.map((student) => [student.id, student])), [students]);
-  const billById = useMemo(() => Object.fromEntries(bills.map((bill) => [bill.id, bill])), [bills]);
-  const studentBills = bills.filter((bill) => !payment.student_id || bill.student_id === Number(payment.student_id));
-
-  const loadBills = async (year = filters.year) => {
-    const { data } = await api.get('/api/v1/fees/bills', {
-      params: canCollect ? (year ? { academic_year_id: year } : {}) : { student_id: user?.student_profile_id },
+  const generateBill = async (e) => {
+    e.preventDefault();
+    await api.post('/api/v1/fees/bills/generate', {
+      ...billGen,
+      academic_year_id: Number(billGen.academic_year_id),
+      student_id: Number(billGen.student_id),
+      fee_head_id: Number(billGen.fee_head_id),
+      billing_month: Number(billGen.billing_month),
     });
-    setBills(data);
+    showToast('মাসিক ফি বিল তৈরি হয়েছে।');
+    loadAll();
   };
 
-  const generateBills = async (event) => {
-    event.preventDefault();
-    try {
-      const { data } = await api.post('/api/v1/fees/bills/generate', {
-        academic_year_id: Number(filters.year),
-        class_id: billForm.class_id ? Number(billForm.class_id) : null,
-        fee_head_id: Number(billForm.fee_head_id),
-        billing_month: Number(billForm.billing_month),
-        fee_amount: billForm.fee_amount ? Number(billForm.fee_amount) : null,
-      });
-      showToast(`${data.length}টি বিল তৈরি হয়েছে।`);
-      await loadBills();
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'বিল তৈরি করা যায়নি।', 'error');
-    }
+  const collectCounter = async (e) => {
+    e.preventDefault();
+    const { data } = await api.post('/api/v1/payments/counter', {
+      ...counterForm,
+      student_id: Number(counterForm.student_id),
+      fee_bill_id: counterForm.fee_bill_id ? Number(counterForm.fee_bill_id) : null,
+      ledger_account_id: Number(counterForm.ledger_account_id),
+      paid_amount: Number(counterForm.paid_amount),
+    });
+    setLastTrx(data);
+    showToast(`পেমেন্ট সম্পন্ন! স্লিপ নং: ${data.slip_no}`);
+    loadAll();
   };
 
-  const createFeeHead = async (event) => {
-    event.preventDefault();
-    try {
-      await api.post('/api/v1/fees/heads', {
-        ...feeHeadForm,
-        default_amount: Number(feeHeadForm.default_amount || 0),
-      });
-      showToast('নতুন ফি হেড তৈরি হয়েছে।');
-      setFeeHeadForm({ name: '', code: '', default_amount: '', is_monthly: true });
-      const { data } = await api.get('/api/v1/fees/heads');
-      setHeads(data);
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'ফি হেড তৈরি করা যায়নি।', 'error');
-    }
+  const initiateOnline = async (e) => {
+    e.preventDefault();
+    const { data } = await api.post('/api/v1/payments/online/initiate', {
+      ...onlineForm,
+      student_id: Number(onlineForm.student_id),
+      fee_bill_id: Number(onlineForm.fee_bill_id),
+      paid_amount: Number(onlineForm.paid_amount),
+    });
+    setPendingInv(data);
+    showToast(`${data.gateway_name} ইনভয়েস তৈরি হয়েছে (${data.inv_no})`);
   };
 
-  const submitPayment = async (event) => {
-    event.preventDefault();
-    try {
-      const { data } = await api.post('/api/v1/payments/counter', {
-        student_id: Number(payment.student_id),
-        fee_bill_id: payment.fee_bill_id ? Number(payment.fee_bill_id) : null,
-        ledger_account_id: Number(payment.ledger_account_id),
-        paid_amount: Number(payment.paid_amount),
-        paid_by: payment.paid_by,
-        payment_channel: payment.payment_channel,
-        payment_date: payment.payment_date,
-        payment_note: payment.payment_note || null,
-        send_sms: payment.send_sms,
-      });
-      showToast(`পেমেন্ট সম্পন্ন — স্লিপ ${data.slip_no}`);
-      setPayment((prev) => ({ ...prev, fee_bill_id: '', paid_amount: '', payment_note: '' }));
-      await loadBills();
-      openAuthenticatedBlob(`/api/v1/payments/${data.id}/pdf`, `payment_${data.slip_no}.pdf`);
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'পেমেন্ট গ্রহণ করা যায়নি।', 'error');
-    }
+  const confirmOnlineSandbox = async () => {
+    if (!pendingInv) return;
+    const { data } = await api.post(
+      '/api/v1/payments/online/webhook',
+      {
+        inv_no: pendingInv.inv_no,
+        gateway_name: pendingInv.gateway_name,
+        gateway_trx_id: `TRX-${Date.now()}`,
+        status: 'Paid',
+        paid_amount: pendingInv.amount,
+        send_sms: true,
+      },
+      { headers: { 'x-webhook-secret': 'dev-webhook-secret' } }
+    );
+    setLastTrx(data);
+    setPendingInv(null);
+    showToast('অনলাইন পেমেন্ট ভেরিফাই ও ডে বুকে সমন্বয় সম্পন্ন!');
+    loadAll();
   };
 
-  const startOnlinePayment = async (event) => {
-    event.preventDefault();
-    const bill = billById[payment.fee_bill_id];
-    if (!user?.student_profile_id || !bill) {
-      showToast('পেমেন্টের জন্য একটি বিল নির্বাচন করুন।', 'error');
-      return;
-    }
-    try {
-      const { data } = await api.post('/api/v1/payments/online/initiate', {
-        student_id: user.student_profile_id,
-        fee_bill_id: bill.id,
-        gateway_name: payment.payment_channel,
-        paid_amount: Number(payment.paid_amount || bill.due_amount),
-        paid_by: user.full_name,
-      });
-      setCheckout(data);
-      showToast(`পেমেন্ট ${data.status === 'Pending' ? 'চেকআউট' : 'তৈরি'} হয়েছে।`);
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'অনলাইন পেমেন্ট শুরু করা যায়নি।', 'error');
-    }
-  };
-
-  const loadReports = async () => {
-    try {
-      const params = { academic_year_id: Number(filters.year) };
-      if (filters.classId) params.class_id = Number(filters.classId);
-      const [detailRes, collectionRes] = await Promise.all([
-        api.get('/api/v1/fees/reports/detail-payment-status', { params }),
-        api.get('/api/v1/fees/reports/collection', { params: dateRange }),
-      ]);
-      setReport(detailRes.data);
-      setCollection(collectionRes.data);
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'পেমেন্ট রিপোর্ট লোড করা যায়নি।', 'error');
-    }
-  };
-
-  const adjustBill = async (bill, field, value) => {
-    try {
-      await api.patch(`/api/v1/fees/bills/${bill.id}/adjust`, { [field]: Number(value) });
-      showToast('বিল সমন্বয় করা হয়েছে।');
-      await loadBills();
-    } catch (err) {
-      showToast(err.response?.data?.detail || 'বিল সমন্বয় ব্যর্থ হয়েছে।', 'error');
-    }
-  };
+  const studentMap = Object.fromEntries(students.map((s) => [s.id, s]));
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="flex items-center gap-2 text-xl font-bold text-slate-800"><FaFileInvoiceDollar className="text-teal-700" /> ফি কালেকশন ও অনলাইন পেমেন্ট</h2>
-        <p className="mt-1 text-sm text-slate-500">বিল তৈরি, কাউন্টার পেমেন্ট, সমন্বয় এবং পেমেন্ট রিপোর্ট।</p>
-      </div>
-      {error && <Alert severity="error">{error}</Alert>}
-      <Paper className="overflow-hidden rounded-2xl border border-slate-200">
-        <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto">
-          <Tab label={canCollect ? 'কুইক পেমেন্ট' : 'অনলাইন পেমেন্ট'} />
-          {canCollect && <Tab label="বিল ও সমন্বয়" />}
-          {canCollect && <Tab label="রিপোর্ট" />}
+      <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+        <FaFileInvoiceDollar className="text-teal-700" /> ফি ম্যানেজমেন্ট, অনলাইন পেমেন্ট ও আর্থিক রিপোর্ট
+      </h2>
+
+      <Paper className="rounded-2xl border border-slate-200 overflow-hidden">
+        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
+          <Tab label="কুইক কাউন্টার কালেকশন" />
+          <Tab label="ফি বিল তৈরি ও বকেয়া" />
+          <Tab label="অনলাইন পেমেন্ট (bKash/Nagad)" />
+          <Tab label="ডিটেইল পেমেন্ট স্ট্যাটাস" />
+          <Tab label="পেমেন্ট কালেকশন রিপোর্ট" />
         </Tabs>
-        <div className="space-y-5 p-5">
-          {tab === 0 && canCollect && (
-            <form onSubmit={submitPayment} className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <TextField select label="শিক্ষার্থী" value={payment.student_id} onChange={(e) => setPayment({ ...payment, student_id: e.target.value, fee_bill_id: '' })} required>
-                {students.map((student) => <MenuItem key={student.id} value={student.id}>{student.name} — {student.student_code}</MenuItem>)}
-              </TextField>
-              <TextField select label="ফি বিল (ঐচ্ছিক)" value={payment.fee_bill_id} onChange={(e) => setPayment({ ...payment, fee_bill_id: e.target.value, paid_amount: billById[e.target.value]?.due_amount ?? payment.paid_amount })}>
-                <MenuItem value="">বিল ছাড়া পেমেন্ট</MenuItem>
-                {studentBills.map((bill) => <MenuItem key={bill.id} value={bill.id}>{bill.billing_label} · বকেয়া {money(bill.due_amount)}</MenuItem>)}
-              </TextField>
-              <TextField select label="ক্যাশ/ব্যাংক হিসাব" value={payment.ledger_account_id} onChange={(e) => setPayment({ ...payment, ledger_account_id: e.target.value })} required>
-                {accounts.map((account) => <MenuItem key={account.id} value={account.id}>{account.name}</MenuItem>)}
-              </TextField>
-              <TextField type="number" label="পরিশোধের পরিমাণ (৳)" inputProps={{ min: 0.01, step: '0.01' }} value={payment.paid_amount} onChange={(e) => setPayment({ ...payment, paid_amount: e.target.value })} required />
-              <TextField select label="পেমেন্ট মাধ্যম" value={payment.payment_channel} onChange={(e) => setPayment({ ...payment, payment_channel: e.target.value })}>
-                {['Cash', 'Bank', 'bKash', 'Nagad', 'CellFin', 'SSLCommerz'].map((channel) => <MenuItem key={channel} value={channel}>{channel}</MenuItem>)}
-              </TextField>
-              <TextField type="date" label="পেমেন্ট তারিখ" InputLabelProps={{ shrink: true }} value={payment.payment_date} onChange={(e) => setPayment({ ...payment, payment_date: e.target.value })} required />
-              <TextField label="যিনি জমা দিয়েছেন" value={payment.paid_by} onChange={(e) => setPayment({ ...payment, paid_by: e.target.value })} />
-              <TextField label="নোট" value={payment.payment_note} onChange={(e) => setPayment({ ...payment, payment_note: e.target.value })} />
-              <label className="flex items-center text-sm text-slate-700"><Checkbox checked={payment.send_sms} onChange={(e) => setPayment({ ...payment, send_sms: e.target.checked })} /> SMS রসিদ পাঠান</label>
-              <div className="md:col-span-3 flex justify-end"><Button type="submit" variant="contained" startIcon={<FaMoneyBillWave />}>পেমেন্ট গ্রহণ ও স্লিপ প্রিন্ট</Button></div>
-            </form>
-          )}
-          {tab === 0 && !canCollect && (
-            <form onSubmit={startOnlinePayment} className="space-y-4">
-              <Alert severity="info">নিরাপদ পেমেন্ট চেকআউট তৈরির পর পেমেন্ট গেটওয়ের নির্দেশনা অনুসরণ করুন।</Alert>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <TextField select label="ফি বিল" value={payment.fee_bill_id} onChange={(e) => setPayment({ ...payment, fee_bill_id: e.target.value, paid_amount: billById[e.target.value]?.due_amount ?? '' })} required>
-                  {bills.map((bill) => <MenuItem key={bill.id} value={bill.id}>{bill.billing_label} · বকেয়া {money(bill.due_amount)}</MenuItem>)}
+
+        <div className="p-5">
+          {tab === 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <form onSubmit={collectCounter} className="space-y-3">
+                <h3 className="font-bold text-slate-800">কাউন্টার ফি কালেকশন ফর্ম</h3>
+                <TextField select fullWidth size="small" label="শিক্ষার্থী" value={counterForm.student_id} onChange={(e) => setCounterForm({ ...counterForm, student_id: e.target.value })} required>
+                  {students.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} ({s.student_code})</MenuItem>)}
                 </TextField>
-                <TextField select label="পেমেন্ট গেটওয়ে" value={payment.payment_channel} onChange={(e) => setPayment({ ...payment, payment_channel: e.target.value })}>
-                  {['bKash', 'Nagad', 'CellFin', 'SSLCommerz'].map((gateway) => <MenuItem key={gateway} value={gateway}>{gateway}</MenuItem>)}
+                <TextField select fullWidth size="small" label="ফি বিল (ঐচ্ছিক)" value={counterForm.fee_bill_id} onChange={(e) => setCounterForm({ ...counterForm, fee_bill_id: e.target.value })}>
+                  <MenuItem value="">সরাসরি ফি গ্রহণ</MenuItem>
+                  {bills.filter((b) => b.status !== 'paid').map((b) => (
+                    <MenuItem key={b.id} value={b.id}>{b.billing_label} — বকেয়া ৳{b.due_amount}</MenuItem>
+                  ))}
                 </TextField>
-                <TextField type="number" label="পরিশোধের পরিমাণ (৳)" inputProps={{ min: 0.01, step: '0.01' }} value={payment.paid_amount} onChange={(e) => setPayment({ ...payment, paid_amount: e.target.value })} required />
-              </div>
-              <Button type="submit" variant="contained" disabled={!bills.length}>পেমেন্ট চেকআউট তৈরি করুন</Button>
-              {checkout && <Alert severity="success" action={<Button component="a" href={checkout.checkout_url} target="_blank" rel="noreferrer">চেকআউটে যান</Button>}>Invoice {checkout.inv_no} · {money(checkout.amount)} · {checkout.status}</Alert>}
-            </form>
-          )}
-          {tab === 1 && canCollect && (
-            <>
-              <form onSubmit={createFeeHead} className="grid grid-cols-1 items-center gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-5">
-                <TextField size="small" label="নতুন ফি হেড" value={feeHeadForm.name} onChange={(e) => setFeeHeadForm({ ...feeHeadForm, name: e.target.value })} required />
-                <TextField size="small" label="কোড" value={feeHeadForm.code} onChange={(e) => setFeeHeadForm({ ...feeHeadForm, code: e.target.value })} required />
-                <TextField size="small" type="number" label="ডিফল্ট পরিমাণ" inputProps={{ min: 0, step: '0.01' }} value={feeHeadForm.default_amount} onChange={(e) => setFeeHeadForm({ ...feeHeadForm, default_amount: e.target.value })} />
-                <label className="flex items-center text-sm text-slate-700"><Checkbox checked={feeHeadForm.is_monthly} onChange={(e) => setFeeHeadForm({ ...feeHeadForm, is_monthly: e.target.checked })} /> মাসিক ফি</label>
-                <Button type="submit" variant="outlined">ফি হেড যোগ</Button>
+                <TextField select fullWidth size="small" label="জমা অ্যাকাউন্ট" value={counterForm.ledger_account_id} onChange={(e) => setCounterForm({ ...counterForm, ledger_account_id: e.target.value })} required>
+                  {accounts.map((a) => <MenuItem key={a.id} value={a.id}>{a.name} (৳{a.current_balance})</MenuItem>)}
+                </TextField>
+                <TextField fullWidth size="small" type="number" label="জমার পরিমাণ (টাকা)" value={counterForm.paid_amount} onChange={(e) => setCounterForm({ ...counterForm, paid_amount: e.target.value })} required />
+                <TextField fullWidth size="small" label="নোট" value={counterForm.payment_note} onChange={(e) => setCounterForm({ ...counterForm, payment_note: e.target.value })} />
+                <FormControlLabel
+                  control={<Checkbox checked={counterForm.send_sms} onChange={(e) => setCounterForm({ ...counterForm, send_sms: e.target.checked })} />}
+                  label="পেমেন্ট নিশ্চিতকরণ এসএমএস পাঠান (Send SMS)"
+                />
+                <Button type="submit" variant="contained" fullWidth startIcon={<FaMoneyBillWave />}>
+                  পেমেন্ট সম্পন্ন ও স্লিপ তৈরি করুন
+                </Button>
               </form>
-              <form onSubmit={generateBills} className="grid grid-cols-1 items-center gap-3 md:grid-cols-5">
-                <TextField select label="শিক্ষাবর্ষ" value={filters.year} onChange={(e) => setFilters({ ...filters, year: e.target.value })} required>
-                  {years.map((year) => <MenuItem key={year.id} value={year.id}>{year.name}</MenuItem>)}
-                </TextField>
-                <TextField select label="ফি হেড" value={billForm.fee_head_id} onChange={(e) => setBillForm({ ...billForm, fee_head_id: e.target.value })} required>
-                  {heads.map((head) => <MenuItem key={head.id} value={head.id}>{head.name}</MenuItem>)}
-                </TextField>
-                <TextField select label="শ্রেণি (সব শ্রেণি)" value={billForm.class_id} onChange={(e) => setBillForm({ ...billForm, class_id: e.target.value })}>
-                  <MenuItem value="">সব শ্রেণি</MenuItem>
-                  {classes.map((schoolClass) => <MenuItem key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</MenuItem>)}
-                </TextField>
-                <TextField select label="মাস" value={billForm.billing_month} onChange={(e) => setBillForm({ ...billForm, billing_month: e.target.value })}>
-                  {monthNames.map((name, index) => <MenuItem key={name} value={index + 1}>{name}</MenuItem>)}
-                </TextField>
-                <div className="flex gap-2"><TextField type="number" label="পরিমাণ (ঐচ্ছিক)" value={billForm.fee_amount} onChange={(e) => setBillForm({ ...billForm, fee_amount: e.target.value })} /><Button type="submit" variant="contained">বিল তৈরি</Button></div>
-              </form>
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-100"><tr><th className="p-3">শিক্ষার্থী</th><th className="p-3">বিলিং</th><th className="p-3">ফি</th><th className="p-3">ওয়েভার</th><th className="p-3">জমা</th><th className="p-3">বকেয়া</th><th className="p-3">ওয়েভার সমন্বয়</th></tr></thead>
-                  <tbody className="divide-y">{bills.map((bill) => (
-                    <tr key={bill.id}><td className="p-3">{studentById[bill.student_id]?.name || bill.student_id}</td><td className="p-3">{bill.billing_label}</td><td className="p-3">{money(bill.fee_amount)}</td><td className="p-3">{money(bill.waiver_amount)}</td><td className="p-3">{money(bill.paid_amount)}</td><td className="p-3 font-semibold">{money(bill.due_amount)}</td><td className="p-3"><Button size="small" onClick={() => { const value = window.prompt('নতুন ওয়েভার পরিমাণ', bill.waiver_amount); if (value !== null && value.trim() !== '') adjustBill(bill, 'waiver_amount', value); }}>সমন্বয়</Button></td></tr>
-                  ))}{bills.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-500">এই শিক্ষাবর্ষে কোনো বিল নেই।</td></tr>}</tbody>
-                </table>
-              </div>
-            </>
+
+              {lastTrx && (
+                <div className="rounded-2xl bg-teal-50 border border-teal-200 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-teal-900 flex items-center gap-2"><FaReceipt /> পেমেন্ট রসিদ তৈরি হয়েছে</h4>
+                    <Chip size="small" label={lastTrx.status} color="success" />
+                  </div>
+                  <p className="text-sm">স্লিপ নং: <span className="font-bold">{lastTrx.slip_no}</span></p>
+                  <p className="text-sm">পরিমাণ: <span className="font-bold">৳ {lastTrx.paid_amount}</span></p>
+                  <p className="text-xs text-slate-600">কথায়: {lastTrx.in_words}</p>
+                  <Button
+                    variant="contained"
+                    startIcon={<FaFilePdf />}
+                    onClick={() => openAuthenticatedBlob(`/api/v1/payments/${lastTrx.id}/pdf`, `slip_${lastTrx.slip_no}.pdf`)}
+                  >
+                    ডুয়েল-কপি স্লিপ PDF প্রিন্ট
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
-          {tab === (canCollect ? 2 : 1) && canCollect && (
+
+          {tab === 1 && (
             <div className="space-y-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <TextField select size="small" label="শিক্ষাবর্ষ" value={filters.year} onChange={(e) => setFilters({ ...filters, year: e.target.value })} sx={{ minWidth: 140 }}>
-                  {years.map((year) => <MenuItem key={year.id} value={year.id}>{year.name}</MenuItem>)}
+              <form onSubmit={generateBill} className="grid grid-cols-1 md:grid-cols-5 gap-2 items-center">
+                <TextField select size="small" label="শিক্ষাবর্ষ" value={billGen.academic_year_id} onChange={(e) => setBillGen({ ...billGen, academic_year_id: e.target.value })}>
+                  {years.map((y) => <MenuItem key={y.id} value={y.id}>{y.name}</MenuItem>)}
                 </TextField>
-                <TextField select size="small" label="শ্রেণি" value={filters.classId} onChange={(e) => setFilters({ ...filters, classId: e.target.value })} sx={{ minWidth: 140 }}>
-                  <MenuItem value="">সব শ্রেণি</MenuItem>{classes.map((schoolClass) => <MenuItem key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</MenuItem>)}
+                <TextField select size="small" label="শিক্ষার্থী" value={billGen.student_id} onChange={(e) => setBillGen({ ...billGen, student_id: e.target.value })}>
+                  {students.map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
                 </TextField>
-                <TextField type="date" size="small" label="শুরু" InputLabelProps={{ shrink: true }} value={dateRange.start_date} onChange={(e) => setDateRange({ ...dateRange, start_date: e.target.value })} />
-                <TextField type="date" size="small" label="শেষ" InputLabelProps={{ shrink: true }} value={dateRange.end_date} onChange={(e) => setDateRange({ ...dateRange, end_date: e.target.value })} />
-                <Button variant="contained" startIcon={<FaSearch />} onClick={loadReports}>রিপোর্ট দেখুন</Button>
-              </div>
-              {collection && <Alert severity="info">মোট {collection.count}টি লেনদেন · আদায় {money(collection.total_paid_bdt)}</Alert>}
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr><th className="p-3">শিক্ষার্থী</th><th className="p-3">আইডি</th><th className="p-3">মাসভিত্তিক জমা/বকেয়া</th><th className="p-3">মোট জমা</th><th className="p-3">মোট বকেয়া</th></tr></thead>
-                  <tbody className="divide-y">{report.map((row) => <tr key={row.student_id}><td className="p-3 font-medium">{row.name}</td><td className="p-3">{row.student_code}</td><td className="p-3"><div className="flex min-w-[640px] gap-2">{Object.entries(row.months).map(([month, amounts]) => <span key={month} className="rounded bg-slate-50 px-2 py-1 text-xs">{month.slice(0, 3)}<br />{money(amounts.paid)} / {money(amounts.due)}</span>)}</div></td><td className="p-3">{money(row.total_paid)}</td><td className="p-3 font-semibold">{money(row.total_dues)}</td></tr>)}</tbody>
+                <TextField select size="small" label="ফি খাত" value={billGen.fee_head_id} onChange={(e) => setBillGen({ ...billGen, fee_head_id: e.target.value })}>
+                  {feeHeads.map((h) => <MenuItem key={h.id} value={h.id}>{h.name} (৳{h.default_amount})</MenuItem>)}
+                </TextField>
+                <TextField size="small" type="number" label="মাস (১-১২)" value={billGen.billing_month} onChange={(e) => setBillGen({ ...billGen, billing_month: e.target.value })} />
+                <Button type="submit" variant="contained">বিল তৈরি করুন</Button>
+              </form>
+
+              <div className="overflow-x-auto border rounded-xl">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-100">
+                    <tr>
+                      <th className="p-3">শিক্ষার্থী</th>
+                      <th className="p-3">মাস / বিবরণ</th>
+                      <th className="p-3">মোট ফি</th>
+                      <th className="p-3">পরিশোধিত</th>
+                      <th className="p-3">বকেয়া</th>
+                      <th className="p-3">অবস্থা</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {bills.map((b) => (
+                      <tr key={b.id}>
+                        <td className="p-3 font-medium">{studentMap[b.student_id]?.name || b.student_id}</td>
+                        <td className="p-3">{b.billing_label}</td>
+                        <td className="p-3">৳ {b.fee_amount}</td>
+                        <td className="p-3 text-emerald-700 font-semibold">৳ {b.paid_amount}</td>
+                        <td className="p-3 text-rose-600 font-semibold">৳ {b.due_amount}</td>
+                        <td className="p-3">
+                          <Chip size="small" label={b.status === 'paid' ? 'পরিশোধিত' : b.status === 'partial' ? 'আংশিক' : 'বকেয়া'} color={b.status === 'paid' ? 'success' : 'warning'} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                 </table>
               </div>
-              {collection?.transactions?.length > 0 && <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr><th className="p-3">স্লিপ</th><th className="p-3">তারিখ</th><th className="p-3">শিক্ষার্থী ID</th><th className="p-3">মাধ্যম</th><th className="p-3">পরিমাণ</th><th className="p-3">স্লিপ PDF</th></tr></thead><tbody className="divide-y">{collection.transactions.map((transaction) => <tr key={transaction.id}><td className="p-3">{transaction.slip_no}</td><td className="p-3">{transaction.payment_date}</td><td className="p-3">{transaction.student_id}</td><td className="p-3">{transaction.payment_channel}</td><td className="p-3">{money(transaction.paid_amount)}</td><td className="p-3"><Button size="small" startIcon={<FaFilePdf />} onClick={() => openAuthenticatedBlob(`/api/v1/payments/${transaction.id}/pdf`, `slip_${transaction.slip_no}.pdf`)}>PDF</Button></td></tr>)}</tbody></table></div>}
+            </div>
+          )}
+
+          {tab === 2 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <form onSubmit={initiateOnline} className="space-y-3">
+                <h3 className="font-bold text-slate-800 flex items-center gap-2"><FaCreditCard className="text-teal-700" /> অনলাইন গেটওয়ে চেকআউট</h3>
+                <TextField select fullWidth size="small" label="শিক্ষার্থী" value={onlineForm.student_id} onChange={(e) => setOnlineForm({ ...onlineForm, student_id: e.target.value })} required>
+                  {students.map((s) => <MenuItem key={s.id} value={s.id}>{s.name} ({s.student_code})</MenuItem>)}
+                </TextField>
+                <TextField select fullWidth size="small" label="বকেয়া বিল" value={onlineForm.fee_bill_id} onChange={(e) => setOnlineForm({ ...onlineForm, fee_bill_id: e.target.value })} required>
+                  {bills.filter((b) => b.status !== 'paid').map((b) => (
+                    <MenuItem key={b.id} value={b.id}>{b.billing_label} — বকেয়া ৳{b.due_amount}</MenuItem>
+                  ))}
+                </TextField>
+                <div className="flex flex-wrap gap-2">
+                  {GATEWAYS.map((gw) => (
+                    <Button
+                      key={gw}
+                      variant={onlineForm.gateway_name === gw ? 'contained' : 'outlined'}
+                      onClick={() => setOnlineForm({ ...onlineForm, gateway_name: gw })}
+                    >
+                      {gw}
+                    </Button>
+                  ))}
+                </div>
+                <TextField fullWidth size="small" type="number" label="পরিমাণ (টাকা)" value={onlineForm.paid_amount} onChange={(e) => setOnlineForm({ ...onlineForm, paid_amount: e.target.value })} required />
+                <Button type="submit" variant="contained" fullWidth>পেমেন্ট ইনভয়েস তৈরি করুন</Button>
+              </form>
+
+              {pendingInv && (
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-5 space-y-3">
+                  <h4 className="font-bold text-amber-900">{pendingInv.gateway_name} গেটওয়ে স্যান্ডবক্স</h4>
+                  <p className="text-sm">ইনভয়েস নং: <span className="font-bold">{pendingInv.inv_no}</span></p>
+                  <p className="text-sm">PS নং: {pendingInv.ps_no}</p>
+                  <p className="text-sm">পরিমাণ: <span className="font-bold">৳ {pendingInv.amount}</span></p>
+                  <Button variant="contained" color="success" onClick={confirmOnlineSandbox}>
+                    গেটওয়ে ওয়েবহুক নিশ্চিত করুন (Paid)
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 3 && (
+            <div className="overflow-x-auto border rounded-xl">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100">
+                  <tr>
+                    <th className="p-2.5 sticky left-0 bg-slate-100">শিক্ষার্থী</th>
+                    <th className="p-2.5">রোল</th>
+                    <th className="p-2.5">মোট পরিশোধ</th>
+                    <th className="p-2.5">মোট বকেয়া</th>
+                    <th className="p-2.5">সর্বমোট (TK)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {detailStatus.map((r) => (
+                    <tr key={r.student_id}>
+                      <td className="p-2.5 font-semibold sticky left-0 bg-white">{r.name} ({r.student_code})</td>
+                      <td className="p-2.5">{r.class_roll}</td>
+                      <td className="p-2.5 text-emerald-700 font-bold">৳ {r.total_paid}</td>
+                      <td className="p-2.5 text-rose-600 font-bold">৳ {r.total_dues}</td>
+                      <td className="p-2.5 font-bold">৳ {r.gross_total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === 4 && collectionReport && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border">
+                <span className="text-sm font-semibold">মোট লেনদেন: {collectionReport.count}টি</span>
+                <span className="text-base font-bold text-teal-700">মোট আদায়: ৳ {collectionReport.total_paid_bdt}</span>
+              </div>
+              <div className="overflow-x-auto border rounded-xl">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-100">
+                    <tr>
+                      <th className="p-3">স্লিপ নং</th>
+                      <th className="p-3">তারিখ</th>
+                      <th className="p-3">মাধ্যম</th>
+                      <th className="p-3">আদায়কারী</th>
+                      <th className="p-3">পরিমাণ</th>
+                      <th className="p-3">PDF</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {collectionReport.transactions.map((t) => (
+                      <tr key={t.id}>
+                        <td className="p-3 font-semibold">{t.slip_no}</td>
+                        <td className="p-3">{t.payment_date}</td>
+                        <td className="p-3">{t.payment_channel}</td>
+                        <td className="p-3">{t.received_by}</td>
+                        <td className="p-3 font-bold">৳ {t.paid_amount}</td>
+                        <td className="p-3">
+                          <Button size="small" variant="outlined" onClick={() => openAuthenticatedBlob(`/api/v1/payments/${t.id}/pdf`, `slip_${t.slip_no}.pdf`)}>
+                            PDF
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

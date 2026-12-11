@@ -1,8 +1,35 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://ems-r56y.onrender.com';
 
 const TOKEN_STORAGE_KEY = 'edu_expert_tokens';
+const pendingRequests = new Set();
+let nextRequestId = 0;
+let loadingFailsafe = null;
+
+function updateRequestLoading(config, active) {
+  if (!config?._loadingRequestId) return;
+  if (active) pendingRequests.add(config._loadingRequestId);
+  else pendingRequests.delete(config._loadingRequestId);
+  const isLoading = pendingRequests.size > 0;
+
+  if (isLoading && !loadingFailsafe) {
+    loadingFailsafe = window.setTimeout(() => {
+      pendingRequests.clear();
+      loadingFailsafe = null;
+      window.__eduApiLoading = false;
+      window.dispatchEvent(
+        new CustomEvent('edu-api-loading', { detail: false })
+      );
+    }, 10000);
+  } else if (!isLoading && loadingFailsafe) {
+    window.clearTimeout(loadingFailsafe);
+    loadingFailsafe = null;
+  }
+
+  window.__eduApiLoading = isLoading;
+  window.dispatchEvent(new CustomEvent('edu-api-loading', { detail: isLoading }));
+}
 
 export function getStoredTokens() {
   try {
@@ -27,6 +54,13 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  // Keep the login screen focused on its own submit state. Start the app-wide
+  // loading indicator only for the data requests that follow successful login.
+  config._tracksLoading = !config.url?.includes('/api/v1/auth/login');
+  if (config._tracksLoading) {
+    config._loadingRequestId = ++nextRequestId;
+    updateRequestLoading(config, true);
+  }
   const tokens = getStoredTokens();
   if (tokens?.access_token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${tokens.access_token}`;
@@ -37,8 +71,12 @@ api.interceptors.request.use((config) => {
 let refreshPromise = null;
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config._tracksLoading) updateRequestLoading(response.config, false);
+    return response;
+  },
   async (error) => {
+    if (error.config?._tracksLoading) updateRequestLoading(error.config, false);
     const originalRequest = error.config;
     if (
       error.response?.status === 401 &&

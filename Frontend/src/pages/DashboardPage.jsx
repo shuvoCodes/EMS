@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Paper } from '@mui/material';
+import { CircularProgress, Paper } from '@mui/material';
 import {
   FaCalendarCheck,
   FaCoins,
@@ -21,10 +21,12 @@ export default function DashboardPage() {
     closingBalance: 0,
     notices: 0,
   });
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
       const next = { students: 0, employees: 0, visitors: 0, closingBalance: 0, notices: 0 };
+      setLoading(true);
       try {
         const [instRes, noticeRes] = await Promise.all([
           api.get('/api/v1/institutions/current'),
@@ -51,6 +53,7 @@ export default function DashboardPage() {
         } catch {}
       }
       setStats(next);
+      setLoading(false);
     }
     load();
   }, [hasRole]);
@@ -88,6 +91,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {loading && <div className="flex items-center gap-2 text-sm text-slate-500" role="status"><CircularProgress size={16} /> সার্ভার থেকে তথ্য লোড হচ্ছে...</div>}
       <div className="rounded-2xl bg-gradient-to-r from-teal-700 to-slate-900 p-6 text-white shadow-md">
         <h2 className="text-2xl font-bold">স্বাগতম, {user?.full_name}</h2>
         <p className="text-sm text-teal-100 mt-1">
