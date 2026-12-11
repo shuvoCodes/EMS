@@ -3,7 +3,7 @@
 from collections.abc import Generator
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker,declarative_base
 
 from app.core.config import get_settings
 
@@ -18,7 +18,7 @@ elif database_url.startswith("postgresql://"):
     database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
 
 connect_args = (
-    {"check_same_thread": False} if settings.DATABASE_URL.startswith("sqlite") else {}
+    {"check_same_thread": False} if database_url.startswith("sqlite") else {}
 )
 
 engine = create_engine(
@@ -29,15 +29,6 @@ engine = create_engine(
     pool_pre_ping=True,
 )
 
-if settings.DATABASE_URL.startswith("sqlite"):
-
-    @event.listens_for(engine, "connect")
-    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
-
-
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
@@ -46,8 +37,7 @@ SessionLocal = sessionmaker(
 )
 
 
-class Base(DeclarativeBase):
-    """Declarative base for all ORM models."""
+Base = declarative_base()
 
 
 def get_db() -> Generator[Session, None, None]:
