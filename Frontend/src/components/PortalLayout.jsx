@@ -166,7 +166,7 @@ export default function PortalLayout() {
               <FaBars />
             </IconButton>
             <div>
-              <h1 className="text-base md:text-lg font-bold text-slate-800">
+              <h1 className="text-base font-bold text-slate-800">
                 এডু এক্সপার্ট ম্যানেজমেন্ট সিস্টেম
               </h1>
               <p className="text-xs text-slate-500 hidden sm:block">

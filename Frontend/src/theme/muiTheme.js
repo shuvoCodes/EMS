@@ -25,8 +25,24 @@ export const muiTheme = createTheme({
     borderRadius: 10,
   },
   typography: {
-    fontFamily: "'Hind Siliguri', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif",
+    fontFamily: "'SolaimanLipi', system-ui, -apple-system, sans-serif",
+    h1: {
+      fontSize: 'clamp(36px, 4vw, 48px)',
+    },
+    h2: {
+      fontSize: 'clamp(28px, 3vw, 36px)',
+    },
+    h3: {
+      fontSize: 'clamp(22px, 2.5vw, 28px)',
+    },
+    body1: {
+      fontSize: '1rem',
+    },
+    body2: {
+      fontSize: '0.875rem',
+    },
     button: {
+      fontSize: '0.875rem',
       textTransform: 'none',
       fontWeight: 600,
     },
@@ -35,6 +51,17 @@ export const muiTheme = createTheme({
     MuiButton: {
       defaultProps: {
         disableElevation: true,
+      },
+      styleOverrides: {
+        root: {
+          fontSize: '0.875rem',
+        },
+        sizeSmall: {
+          fontSize: '0.875rem',
+        },
+        sizeLarge: {
+          fontSize: '1rem',
+        },
       },
     },
     MuiPaper: {

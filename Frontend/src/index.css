@@ -1,9 +1,38 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'SolaimanLipi';
+  src: url('./assets/fonts/SolaimanLipi.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+html {
+  font-size: 16px;
+}
+
 @layer base {
   body {
-    font-family: 'Hind Siliguri', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+    font-family: 'SolaimanLipi', system-ui, -apple-system, sans-serif;
+    font-size: 16px;
   }
+}
+
+.text-xs {
+  font-size: 0.875rem;
+}
+
+h1:not(.text-base) {
+  font-size: clamp(36px, 4vw, 48px);
+}
+
+h2:not(.text-base) {
+  font-size: clamp(28px, 3vw, 36px);
+}
+
+h3 {
+  font-size: clamp(22px, 2.5vw, 28px);
 }
 
 @keyframes marquee {
