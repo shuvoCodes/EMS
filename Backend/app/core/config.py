@@ -20,7 +20,6 @@ class Settings(BaseSettings):
 
     # Require an explicit PostgreSQL URL from the environment or env file.
     DATABASE_URL: str
-    CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
     SMS_PROVIDER_MODE: str = "mock"
     PAYMENT_GATEWAY_WEBHOOK_SECRET: str = "dev-webhook-secret"
