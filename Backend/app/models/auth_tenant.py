@@ -1,6 +1,8 @@
 """Multi-institution CMS profile and RBAC user authentication models."""
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text
+from datetime import datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -58,7 +60,29 @@ class User(TimestampMixin, Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(30), nullable=False, default="student", index=True)
     phone: Mapped[str | None] = mapped_column(String(40))
+    profile_image_url: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     student_profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     employee_profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    failed_login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RefreshToken(TimestampMixin, Base):
+    """Revocable refresh-token records used for rotation and logout."""
+
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (UniqueConstraint("jti", name="uq_refresh_tokens_jti"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    jti: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    replaced_by_jti: Mapped[str | None] = mapped_column(String(36))

@@ -30,8 +30,31 @@ def test_fee_counter_online_webhook_and_day_book_balance(client: TestClient) -> 
             "student_id": student["id"],
             "fee_head_id": tuition_head["id"],
             "billing_month": 1,
+            "admission_fee": 500,
+            "food_allowance": 300,
+            "egg_khash_expense": 100,
+            "miscellaneous_expense": 50,
         },
     ).json()[0]
+    assert jan_bill["due_amount"] == "2450.00"
+    assert jan_bill["admission_fee"] == "500.00"
+    assert jan_bill["food_allowance"] == "300.00"
+    assert jan_bill["egg_khash_expense"] == "100.00"
+    assert jan_bill["miscellaneous_expense"] == "50.00"
+
+    adjusted = client.patch(
+        f"/api/v1/fees/bills/{jan_bill['id']}/adjust",
+        headers=acct_hdr,
+        json={
+            "admission_fee": 550,
+            "food_allowance": None,
+        },
+    )
+    assert adjusted.status_code == 200
+    assert adjusted.json()["admission_fee"] == "550.00"
+    assert adjusted.json()["food_allowance"] is None
+    assert adjusted.json()["due_amount"] == "2200.00"
+
     feb_bill = client.post(
         "/api/v1/fees/bills/generate",
         headers=acct_hdr,
@@ -57,6 +80,16 @@ def test_fee_counter_online_webhook_and_day_book_balance(client: TestClient) -> 
     )
     assert counter_pay.status_code == 201
     assert counter_pay.json()["in_words"] == "One Thousand Five Hundred Taka Only"
+
+    jan_after_payment = client.get(
+        "/api/v1/fees/bills",
+        headers=acct_hdr,
+        params={"student_id": student["id"], "academic_year_id": years[0]["id"]},
+    ).json()
+    jan_after_payment = next(b for b in jan_after_payment if b["id"] == jan_bill["id"])
+    assert jan_after_payment["paid_amount"] == "1500.00"
+    assert jan_after_payment["due_amount"] == "700.00"
+    assert jan_after_payment["status"] == "partial"
 
     # Initiate Feb online payment via bKash
     init = client.post(

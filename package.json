@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@fontsource/amiri": "^5.3.1",
+    "@fontsource/noto-sans-bengali": "^5.3.1"
+  }
+}

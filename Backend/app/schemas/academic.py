@@ -95,7 +95,8 @@ class ClassRoutineOut(ClassRoutineCreate):
 
 class CalendarEventCreate(BaseModel):
     academic_year_id: int
-    event_date: date
+    start_event_date: date
+    end_event_date: date | None = None
     title: str
     event_code: str = Field(default="Ev", pattern="^(Ev|H|Ex)$")
     is_open_day: bool = True

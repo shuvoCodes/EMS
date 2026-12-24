@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_
 
 from app.core.deps import ADMIN_ROLES, STAFF_ROLES, TEACHER_ROLES, CurrentUser, DBSession, require_roles
 from app.models.academic import AcademicCalendarEvent
@@ -219,14 +220,17 @@ def student_monthly_calendar(
         db.query(AcademicCalendarEvent)
         .filter(
             AcademicCalendarEvent.institution_id == current_user.institution_id,
-            AcademicCalendarEvent.event_date >= start_d,
-            AcademicCalendarEvent.event_date <= end_d,
+            AcademicCalendarEvent.start_event_date <= end_d,
+            or_(AcademicCalendarEvent.end_event_date.is_(None), AcademicCalendarEvent.end_event_date >= start_d),
         )
         .all()
     )
     events_by_date: dict[date, list[AcademicCalendarEvent]] = defaultdict(list)
     for ev in event_rows:
-        events_by_date[ev.event_date].append(ev)
+        event_end = ev.end_event_date or ev.start_event_date
+        for event_day in (ev.start_event_date + timedelta(days=offset) for offset in range((event_end - ev.start_event_date).days + 1)):
+            if start_d <= event_day <= end_d:
+                events_by_date[event_day].append(ev)
 
     days: list[dict] = []
     for day_num in range(1, num_days + 1):
@@ -432,8 +436,8 @@ def employee_summary_matrix(
         .filter(
             AcademicCalendarEvent.institution_id == current_user.institution_id,
             AcademicCalendarEvent.event_code == "H",
-            AcademicCalendarEvent.event_date >= start_date,
-            AcademicCalendarEvent.event_date <= end_date,
+            AcademicCalendarEvent.start_event_date <= end_date,
+            or_(AcademicCalendarEvent.end_event_date.is_(None), AcademicCalendarEvent.end_event_date >= start_date),
         )
         .all()
     )

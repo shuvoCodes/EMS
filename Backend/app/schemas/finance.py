@@ -29,6 +29,10 @@ class FeeBillGenerateRequest(BaseModel):
     fee_amount: Decimal | None = None
     waiver_amount: Decimal = Decimal("0.00")
     fine_amount: Decimal = Decimal("0.00")
+    admission_fee: Decimal | None = None
+    food_allowance: Decimal | None = None
+    egg_khash_expense: Decimal | None = None
+    miscellaneous_expense: Decimal | None = None
 
 
 class FeeBillAdjustRequest(BaseModel):
@@ -36,6 +40,10 @@ class FeeBillAdjustRequest(BaseModel):
     fine_amount: Decimal | None = None
     uspc: Decimal | None = None
     payment_adjust: Decimal | None = None
+    admission_fee: Decimal | None = None
+    food_allowance: Decimal | None = None
+    egg_khash_expense: Decimal | None = None
+    miscellaneous_expense: Decimal | None = None
 
 
 class FeeBillOut(BaseModel):
@@ -53,6 +61,10 @@ class FeeBillOut(BaseModel):
     due_amount: Decimal
     uspc: Decimal
     payment_adjust: Decimal
+    admission_fee: Decimal | None
+    food_allowance: Decimal | None
+    egg_khash_expense: Decimal | None
+    miscellaneous_expense: Decimal | None
     status: str
 
 

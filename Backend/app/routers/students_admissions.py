@@ -101,6 +101,7 @@ def decide_admission(
             father_name=app_row.father_name,
             mother_name=app_row.mother_name,
             dob=app_row.dob,
+            birth_certificate_no=app_row.birth_certificate_no,
             gender=app_row.gender,
             religion=app_row.religion,
             blood_group=app_row.blood_group,

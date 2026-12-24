@@ -47,6 +47,26 @@ def list_notices(
     return [NoticeOut.model_validate(n) for n in query.order_by(Notice.published_at.desc()).all()]
 
 
+@router.get("/notices/public", response_model=list[NoticeOut])
+def public_website_notices_default(db: DBSession) -> list[NoticeOut]:
+    """Public notices for the default active institution on this single-site deployment."""
+    inst = db.query(Institution).filter(Institution.is_active.is_(True)).order_by(Institution.id).first()
+    if not inst:
+        return []
+    rows = (
+        db.query(Notice)
+        .filter(
+            Notice.institution_id == inst.id,
+            Notice.is_published.is_(True),
+            Notice.target_audience == "all",
+        )
+        .order_by(Notice.published_at.desc())
+        .limit(20)
+        .all()
+    )
+    return [NoticeOut.model_validate(n) for n in rows]
+
+
 @router.get("/notices/public/{institution_code}", response_model=list[NoticeOut])
 def public_website_notices(institution_code: str, db: DBSession) -> list[NoticeOut]:
     """Public website latest notices & ticker feed."""

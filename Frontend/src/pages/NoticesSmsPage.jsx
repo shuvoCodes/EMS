@@ -1,98 +1,292 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, MenuItem, Paper, Tab, Tabs, TextField } from '@mui/material';
-import { FaBullhorn, FaSms } from 'react-icons/fa';
+import {
+  Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, LinearProgress, MenuItem, Paper, Tab, Tabs, TextField,
+} from '@mui/material';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
+const AUDIENCES = { all: 'সবাই', teachers: 'শিক্ষক', students: 'শিক্ষার্থী', staff: 'কর্মচারী' };
+const blankNotice = { title: '', content: '', target_audience: 'all', is_ticker: true, is_published: true };
+const blankSms = { class_id: '', mobiles: '', message_text: '', category: 'broadcast' };
+const list = (v) => (Array.isArray(v) ? v : []);
+const when = (v) => (v ? new Date(v).toLocaleString('bn-BD') : '-');
+const numbersOf = (text) => [...new Set(text.split(/[,\n;]/).map((m) => m.replace(/[\s-]/g, '')).filter(Boolean))];
+const validNumber = (m) => /^(\+?88)?01[3-9]\d{8}$/.test(m);
+// Standard SMS sizes: Bangla (Unicode) 70/67 characters, plain English 160/153.
+const parts = (text) => {
+  const unicode = /[^\x00-\x7F]/.test(text);
+  const [single, multi] = unicode ? [70, 67] : [160, 153];
+  return text.length <= single ? Math.min(text.length, 1) : Math.ceil(text.length / multi);
+};
+
 export default function NoticesSmsPage() {
   const { hasRole } = useAuth();
   const { showToast } = useToast();
-  const [tab, setTab] = useState(0);
-  const [notices, setNotices] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState({ title: '', content: '', target_audience: 'all', is_ticker: true, is_published: true });
-  const [sms, setSms] = useState({ class_id: '', mobiles: '', message_text: '', category: 'broadcast' });
+  const manage = hasRole('admin', 'principal');
 
-  const loadData = async () => {
-    setError('');
+  const [tab, setTab] = useState(0);
+  const [data, setData] = useState({ notices: [], logs: [], classes: [], templates: [], balance: null });
+  const [notice, setNotice] = useState(blankNotice);
+  const [sms, setSms] = useState(blankSms);
+  const [template, setTemplate] = useState({ name: '', message_text: '', category: 'general' });
+  const [editing, setEditing] = useState(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (task, message) => {
+    setBusy(true);
     try {
-      const [noticeRes, logRes, classRes] = await Promise.all([
-        api.get('/api/v1/notices'),
-        api.get('/api/v1/sms/logs'),
-        api.get('/api/v1/academic/classes'),
-      ]);
-      setNotices(noticeRes.data);
-      setLogs(logRes.data);
-      setClasses(classRes.data);
+      await task();
+      if (message) showToast(message);
+      return true;
     } catch (err) {
-      setError(err.response?.data?.detail || 'নোটিশ ও SMS তথ্য লোড করা যায়নি।');
+      const d = err.response?.data?.detail;
+      showToast(Array.isArray(d) ? d.map((x) => `${x.loc?.at(-1)}: ${x.msg}`).join(', ') : d || 'অনুরোধটি সম্পন্ন হয়নি।', 'error');
+      return false;
+    } finally {
+      setBusy(false);
     }
   };
 
-  useEffect(() => { loadData(); }, []);
+  // Each part loads on its own, so one failing endpoint does not blank the page.
+  const fetchInto = (key, url) => run(async () => {
+    const res = await api.get(`/api/v1/${url}`);
+    setData((d) => ({ ...d, [key]: res.data }));
+  });
+  const loadNotices = () => fetchInto('notices', 'notices');
+  const loadSms = () => Promise.all([fetchInto('logs', 'sms/logs'), fetchInto('balance', 'sms/balance')]);
+  const loadTemplates = () => fetchInto('templates', 'sms/templates');
 
-  const publishNotice = async (event) => {
-    event.preventDefault();
-    try {
-      await api.post('/api/v1/notices', notice);
-      showToast('নোটিশ প্রকাশ করা হয়েছে।');
-      setNotice({ title: '', content: '', target_audience: 'all', is_ticker: true, is_published: true });
-      await loadData();
-    } catch (err) { showToast(err.response?.data?.detail || 'নোটিশ প্রকাশ করা যায়নি।', 'error'); }
+  useEffect(() => {
+    loadNotices();
+    loadSms();
+    loadTemplates();
+    fetchInto('classes', 'academic/classes');
+  }, []);
+
+  const saveNotice = (e) => {
+    e.preventDefault();
+    run(async () => {
+      if (editing) await api.patch(`/api/v1/notices/${editing}`, notice);
+      else await api.post('/api/v1/notices', notice);
+      setNotice(blankNotice);
+      setEditing(null);
+      await loadNotices();
+    }, editing ? 'নোটিশ হালনাগাদ হয়েছে।' : 'নোটিশ সংরক্ষণ হয়েছে।');
   };
 
-  const sendBroadcast = async (event) => {
-    event.preventDefault();
-    try {
-      const mobiles = sms.mobiles.split(/[,\n;]/).map((mobile) => mobile.trim()).filter(Boolean);
-      const { data } = await api.post('/api/v1/sms/broadcast', {
-        class_id: sms.class_id ? Number(sms.class_id) : null,
-        mobiles: mobiles.length ? mobiles : null,
+  const editNotice = (n) => {
+    setEditing(n.id);
+    setNotice(Object.fromEntries(Object.keys(blankNotice).map((k) => [k, n[k] ?? blankNotice[k]])));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const numbers = numbersOf(sms.mobiles);
+  const invalid = numbers.filter((m) => !validNumber(m));
+
+  const reviewSms = (e) => {
+    e.preventDefault();
+    if (!sms.class_id && !numbers.length) return showToast('শ্রেণি অথবা মোবাইল নম্বর দিন।', 'error');
+    if (invalid.length) return showToast(`ভুল নম্বর: ${invalid.join(', ')}`, 'error');
+    setConfirming(true);
+  };
+
+  const sendSms = async () => {
+    await run(async () => {
+      const res = await api.post('/api/v1/sms/broadcast', {
+        class_id: sms.class_id || null,
+        mobiles: numbers.length ? numbers : null,
         message_text: sms.message_text,
-        category: sms.category,
+        category: sms.category || 'broadcast',
       });
-      showToast(`${data.length} জন প্রাপকের কাছে SMS পাঠানো হয়েছে।`);
-      setSms((prev) => ({ ...prev, mobiles: '', message_text: '' }));
-      await loadData();
-    } catch (err) { showToast(err.response?.data?.detail || 'SMS পাঠানো যায়নি।', 'error'); }
+      showToast(`${list(res.data).length}টি SMS অনুরোধ সম্পন্ন হয়েছে।`);
+      setSms(blankSms);
+      await loadSms();
+    });
+    setConfirming(false);
   };
+
+  const saveTemplate = (e) => {
+    e.preventDefault();
+    run(async () => {
+      await api.post('/api/v1/sms/templates', template);
+      setTemplate({ name: '', message_text: '', category: 'general' });
+      await loadTemplates();
+    }, 'টেমপ্লেট সংরক্ষণ হয়েছে।');
+  };
+
+  const match = (...v) => v.join(' ').toLowerCase().includes(search.toLowerCase());
+  const notices = list(data.notices).filter((n) => match(n.title, n.content));
+  const statuses = [...new Set(list(data.logs).map((l) => l.status))];
+  const logs = list(data.logs).filter((l) => (status === 'all' || l.status === status) && match(l.recipient_mobile, l.message_text, l.category));
+
+  const exportLogs = () => {
+    const cell = (v) => {
+      const s = String(v ?? '');
+      return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+    };
+    const rows = [['সময়', 'মোবাইল', 'বার্তা', 'ক্যাটাগরি', 'অবস্থা'], ...logs.map((l) => [l.sent_at, l.recipient_mobile, l.message_text, l.category, l.status])];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
+    a.download = 'sms_logs.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  const field = (state, setState, key, label, props = {}) => (
+    <TextField size="small" label={label} value={state[key]} onChange={(e) => setState({ ...state, [key]: e.target.value })} {...props} />
+  );
+  const searchBox = <TextField size="small" className="flex-1" label="খুঁজুন" value={search} onChange={(e) => setSearch(e.target.value)} />;
 
   return (
     <div className="space-y-5">
-      <div><h2 className="flex items-center gap-2 text-xl font-bold text-slate-800"><FaBullhorn className="text-teal-700" /> নোটিশ ও SMS ম্যানেজমেন্ট</h2><p className="mt-1 text-sm text-slate-500">প্রকাশিত বিজ্ঞপ্তি পরিচালনা ও SMS ব্রডকাস্ট লগ দেখুন।</p></div>
-      {error && <Alert severity="error">{error}</Alert>}
-      <Paper className="overflow-hidden rounded-2xl border border-slate-200">
-        <Tabs value={tab} onChange={(_, value) => setTab(value)}><Tab label="নোটিশ বোর্ড" /><Tab label="SMS ব্রডকাস্ট ও লগ" /></Tabs>
-        <div className="space-y-5 p-5">
-          {tab === 0 && <>
-            {hasRole('admin', 'principal') && <form onSubmit={publishNotice} className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <TextField label="নোটিশ শিরোনাম" value={notice.title} onChange={(e) => setNotice({ ...notice, title: e.target.value })} required />
-              <TextField select label="কারা দেখবেন" value={notice.target_audience} onChange={(e) => setNotice({ ...notice, target_audience: e.target.value })}>
-                {['all', 'teachers', 'students', 'staff'].map((audience) => <MenuItem key={audience} value={audience}>{audience}</MenuItem>)}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold text-slate-800">নোটিশ ও SMS</h2>
+        {data.balance && <Chip color="primary" variant="outlined" label={`SMS ব্যালেন্স: ${data.balance.balance} ${data.balance.currency}`} />}
+      </div>
+
+      <Paper variant="outlined" className="rounded-2xl overflow-hidden">
+        <Tabs value={tab} onChange={(_, v) => { setTab(v); setSearch(''); }} variant="scrollable">
+          <Tab label="নোটিশ বোর্ড" />
+          <Tab label="SMS পাঠান" />
+          <Tab label="SMS লগ" />
+          <Tab label="টেমপ্লেট" />
+        </Tabs>
+        {busy && <LinearProgress />}
+
+        <div className="p-4 space-y-4">
+          {tab === 0 && (
+            <>
+              {manage && (
+                <form onSubmit={saveNotice} className="grid md:grid-cols-2 gap-3 p-4 bg-slate-50 rounded-xl">
+                  {field(notice, setNotice, 'title', 'শিরোনাম', { required: true })}
+                  {field(notice, setNotice, 'target_audience', 'কারা দেখবেন', { select: true, children: Object.entries(AUDIENCES).map(([v, t]) => <MenuItem key={v} value={v}>{t}</MenuItem>) })}
+                  {field(notice, setNotice, 'content', 'বিবরণ', { required: true, multiline: true, minRows: 3, className: 'md:col-span-2' })}
+                  <div>
+                    {[['is_ticker', 'ওয়েবসাইট টিকার'], ['is_published', 'প্রকাশিত']].map(([k, label]) => (
+                      <FormControlLabel key={k} label={label} control={<Checkbox checked={notice[k]} onChange={(e) => setNotice({ ...notice, [k]: e.target.checked })} />} />
+                    ))}
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    {editing && <Button onClick={() => { setEditing(null); setNotice(blankNotice); }}>বাতিল</Button>}
+                    <Button type="submit" variant="contained" disabled={busy}>{editing ? 'হালনাগাদ করুন' : 'সংরক্ষণ করুন'}</Button>
+                  </div>
+                </form>
+              )}
+              <div className="flex">{searchBox}</div>
+              <div className="grid md:grid-cols-2 gap-3">
+                {notices.map((n) => (
+                  <article key={n.id} className="p-4 border border-slate-200 rounded-xl">
+                    <div className="flex justify-between gap-2">
+                      <h3 className="font-bold text-slate-800">{n.title}</h3>
+                      <Chip size="small" label={AUDIENCES[n.target_audience] || n.target_audience} />
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap">{n.content}</p>
+                    <p className="mt-2 text-xs text-slate-500">{when(n.published_at)}, {n.published_by || 'প্রতিষ্ঠান'}{n.is_published === false && ' (অপ্রকাশিত)'}</p>
+                    {manage && (
+                      <>
+                        <Button size="small" onClick={() => editNotice(n)}>সম্পাদনা</Button>
+                        <Button size="small" onClick={() => { setSms({ ...blankSms, message_text: `${n.title}: ${n.content}`.slice(0, 500), category: 'notice' }); setTab(1); }}>SMS করুন</Button>
+                      </>
+                    )}
+                  </article>
+                ))}
+                {!notices.length && <p className="text-slate-500">কোনো নোটিশ নেই।</p>}
+              </div>
+            </>
+          )}
+
+          {tab === 1 && (manage ? (
+            <form onSubmit={reviewSms} className="grid gap-3 max-w-xl">
+              <TextField select size="small" label="টেমপ্লেট থেকে নিন" value=""
+                onChange={(e) => { const t = data.templates.find((x) => x.id === e.target.value); setSms({ ...sms, message_text: t.message_text, category: t.category }); }}>
+                {list(data.templates).map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
               </TextField>
-              <div className="flex items-center gap-2"><Checkbox checked={notice.is_ticker} onChange={(e) => setNotice({ ...notice, is_ticker: e.target.checked })} /><span className="text-sm">ওয়েবসাইট টিকার</span><Checkbox checked={notice.is_published} onChange={(e) => setNotice({ ...notice, is_published: e.target.checked })} /><span className="text-sm">প্রকাশ</span></div>
-              <TextField className="md:col-span-3" multiline minRows={3} label="নোটিশের বিবরণ" value={notice.content} onChange={(e) => setNotice({ ...notice, content: e.target.value })} required />
-              <div className="md:col-span-3 flex justify-end"><Button type="submit" variant="contained">নোটিশ প্রকাশ করুন</Button></div>
-            </form>}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{notices.map((item) => <article key={item.id} className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-3"><h3 className="font-bold text-slate-800">{item.title}</h3><span className="shrink-0 rounded-full bg-teal-50 px-2 py-1 text-[11px] font-semibold text-teal-700">{item.target_audience}</span></div><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{item.content}</p><p className="mt-3 text-xs text-slate-400">{new Date(item.published_at).toLocaleString()} · {item.published_by || 'প্রতিষ্ঠান'}</p></article>)}
-              {notices.length === 0 && <p className="text-sm text-slate-500">প্রকাশিত নোটিশ নেই।</p>}
-            </div>
-          </>}
-          {tab === 1 && <>
-            {hasRole('admin', 'principal') && <form onSubmit={sendBroadcast} className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <TextField select label="শ্রেণিভিত্তিক প্রাপক (ঐচ্ছিক)" value={sms.class_id} onChange={(e) => setSms({ ...sms, class_id: e.target.value })}><MenuItem value="">শ্রেণি নির্বাচন নয়</MenuItem>{classes.map((schoolClass) => <MenuItem key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</MenuItem>)}</TextField>
-              <TextField label="মোবাইল নম্বর (কমা/লাইন দিয়ে আলাদা)" value={sms.mobiles} onChange={(e) => setSms({ ...sms, mobiles: e.target.value })} placeholder="01XXXXXXXXX, 01XXXXXXXXX" />
-              <TextField className="md:col-span-2" multiline minRows={3} label="বার্তা (সর্বোচ্চ ৫০০ অক্ষর)" inputProps={{ maxLength: 500 }} value={sms.message_text} onChange={(e) => setSms({ ...sms, message_text: e.target.value })} required />
-              <TextField label="ক্যাটাগরি" value={sms.category} onChange={(e) => setSms({ ...sms, category: e.target.value })} />
-              <div className="flex justify-end"><Button type="submit" variant="contained" startIcon={<FaSms />}>SMS পাঠান</Button></div>
-            </form>}
-            <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr><th className="p-3">সময়</th><th className="p-3">মোবাইল</th><th className="p-3">বার্তা</th><th className="p-3">ক্যাটাগরি</th><th className="p-3">অবস্থা</th><th className="p-3">Provider</th></tr></thead><tbody className="divide-y">{logs.map((log) => <tr key={log.id}><td className="whitespace-nowrap p-3">{new Date(log.sent_at).toLocaleString()}</td><td className="p-3">{log.recipient_mobile}</td><td className="min-w-60 p-3">{log.message_text}</td><td className="p-3">{log.category}</td><td className="p-3">{log.status}</td><td className="p-3">{log.provider}</td></tr>)}{logs.length === 0 && <tr><td colSpan={6} className="p-5 text-center text-slate-500">SMS লগ নেই।</td></tr>}</tbody></table></div>
-          </>}
+              {field(sms, setSms, 'class_id', 'শ্রেণি (ঐচ্ছিক)', { select: true, children: [<MenuItem key="" value="">নির্বাচন নয়</MenuItem>, ...list(data.classes).map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)] })}
+              {field(sms, setSms, 'mobiles', 'মোবাইল নম্বর (কমা বা লাইন দিয়ে আলাদা)', { multiline: true, minRows: 2, error: invalid.length > 0, helperText: `${numbers.length}টি নম্বর${invalid.length ? `, ${invalid.length}টি ভুল` : ''}` })}
+              {field(sms, setSms, 'message_text', 'বার্তা', { required: true, multiline: true, minRows: 4, inputProps: { maxLength: 500 }, helperText: `${sms.message_text.length}/500 অক্ষর, আনুমানিক ${parts(sms.message_text)}টি SMS অংশ` })}
+              {field(sms, setSms, 'category', 'ক্যাটাগরি')}
+              <Button type="submit" variant="contained" disabled={busy}>পর্যালোচনা ও পাঠান</Button>
+            </form>
+          ) : <Alert severity="info">SMS পাঠানোর অনুমতি নেই।</Alert>)}
+
+          {tab === 2 && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {searchBox}
+                <TextField select size="small" className="w-40" label="অবস্থা" value={status} onChange={(e) => setStatus(e.target.value)}>
+                  <MenuItem value="all">সব</MenuItem>
+                  {statuses.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
+                </TextField>
+                <Button onClick={loadSms}>রিফ্রেশ</Button>
+                <Button onClick={exportLogs}>CSV</Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {statuses.map((s) => <Chip key={s} variant="outlined" label={`${s}: ${data.logs.filter((l) => l.status === s).length}`} />)}
+              </div>
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50"><tr>{['সময়', 'মোবাইল', 'বার্তা', 'ক্যাটাগরি', 'অবস্থা', 'Provider', ''].map((h) => <th key={h} className="p-3">{h}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {logs.map((l) => (
+                      <tr key={l.id}>
+                        <td className="p-3 whitespace-nowrap">{when(l.sent_at)}</td>
+                        <td className="p-3">{l.recipient_mobile}</td>
+                        <td className="p-3 min-w-60">{l.message_text}</td>
+                        <td className="p-3">{l.category}</td>
+                        <td className="p-3">{l.status}</td>
+                        <td className="p-3">{l.provider}</td>
+                        <td className="p-3">{manage && <Button size="small" onClick={() => { setSms({ class_id: '', mobiles: l.recipient_mobile, message_text: l.message_text, category: l.category }); setTab(1); }}>আবার পাঠান</Button>}</td>
+                      </tr>
+                    ))}
+                    {!logs.length && <tr><td colSpan={7} className="p-6 text-center text-slate-500">SMS লগ নেই।</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {tab === 3 && (
+            <>
+              {manage && (
+                <form onSubmit={saveTemplate} className="grid md:grid-cols-2 gap-3 p-4 bg-slate-50 rounded-xl">
+                  {field(template, setTemplate, 'name', 'টেমপ্লেটের নাম', { required: true })}
+                  {field(template, setTemplate, 'category', 'ক্যাটাগরি')}
+                  {field(template, setTemplate, 'message_text', 'বার্তা', { required: true, multiline: true, minRows: 3, className: 'md:col-span-2', inputProps: { maxLength: 500 } })}
+                  <Button type="submit" variant="contained" disabled={busy}>টেমপ্লেট সংরক্ষণ</Button>
+                </form>
+              )}
+              <div className="grid md:grid-cols-2 gap-3">
+                {list(data.templates).map((t) => (
+                  <div key={t.id} className="p-4 border border-slate-200 rounded-xl">
+                    <h3 className="font-bold">{t.name} <Chip size="small" label={t.category} /></h3>
+                    <p className="mt-2 text-sm text-slate-600 whitespace-pre-wrap">{t.message_text}</p>
+                    {manage && <Button size="small" onClick={() => { setSms({ ...blankSms, message_text: t.message_text, category: t.category }); setTab(1); }}>ব্যবহার করুন</Button>}
+                  </div>
+                ))}
+                {!list(data.templates).length && <p className="text-slate-500">কোনো টেমপ্লেট নেই।</p>}
+              </div>
+            </>
+          )}
         </div>
       </Paper>
+
+      <Dialog open={confirming} onClose={() => !busy && setConfirming(false)} fullWidth maxWidth="xs">
+        <DialogTitle>SMS পাঠাবেন?</DialogTitle>
+        <DialogContent>
+          <p>প্রাপক: {[sms.class_id && data.classes.find((c) => c.id === sms.class_id)?.name, numbers.length && `${numbers.length}টি নম্বর`].filter(Boolean).join(' + ')}</p>
+          <p className="my-2 whitespace-pre-wrap text-slate-600">{sms.message_text}</p>
+          <p>প্রতি প্রাপকে আনুমানিক {parts(sms.message_text)}টি SMS অংশ।</p>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setConfirming(false)}>ফিরে যান</Button>
+          <Button variant="contained" disabled={busy} onClick={sendSms}>পাঠান</Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 }

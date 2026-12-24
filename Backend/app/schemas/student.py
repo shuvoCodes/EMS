@@ -16,7 +16,8 @@ class AdmissionCreate(BaseModel):
     student_name: str
     father_name: str
     mother_name: str
-    dob: date | None = None
+    dob: date
+    birth_certificate_no: int
     gender: str | None = None
     religion: str | None = None
     blood_group: str | None = None
@@ -29,6 +30,8 @@ class AdmissionCreate(BaseModel):
 
 class AdmissionOut(AdmissionCreate):
     model_config = ConfigDict(from_attributes=True)
+    dob: date | None = None
+    birth_certificate_no: int | None = None
     id: int
     institution_id: int
     application_no: str
@@ -51,7 +54,8 @@ class StudentCreate(BaseModel):
     name: str
     father_name: str
     mother_name: str
-    dob: date | None = None
+    dob: date
+    birth_certificate_no: int
     gender: str | None = None
     religion: str | None = None
     blood_group: str | None = None
@@ -77,6 +81,7 @@ class StudentUpdate(BaseModel):
     father_name: str | None = None
     mother_name: str | None = None
     dob: date | None = None
+    birth_certificate_no: int | None = None
     gender: str | None = None
     religion: str | None = None
     blood_group: str | None = None
@@ -92,6 +97,9 @@ class StudentUpdate(BaseModel):
 
 class StudentOut(StudentCreate):
     model_config = ConfigDict(from_attributes=True)
+    # Existing student records may predate collection of a date of birth.
+    dob: date | None = None
+    birth_certificate_no: int | None = None
     id: int
     institution_id: int
     student_code: str

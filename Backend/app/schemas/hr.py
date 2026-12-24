@@ -13,6 +13,7 @@ class EmployeeCreate(BaseModel):
     department: str | None = None
     blood_group: str | None = None
     dob: date | None = None
+    nid : int
     mobile: str
     email: str | None = None
     photo_url: str | None = None
@@ -24,6 +25,8 @@ class EmployeeCreate(BaseModel):
 
 class EmployeeOut(EmployeeCreate):
     model_config = ConfigDict(from_attributes=True)
+    # NID is optional in the employee table and may be absent on older records.
+    nid: int | None = None
     id: int
     institution_id: int
     employee_code: str

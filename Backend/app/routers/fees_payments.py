@@ -27,7 +27,11 @@ from app.schemas.finance import (
     OnlinePaymentWebhookRequest,
     PaymentTransactionOut,
 )
-from app.services.finance_service import record_counter_payment, settle_online_webhook
+from app.services.finance_service import (
+    calculate_bill_net_payable,
+    record_counter_payment,
+    settle_online_webhook,
+)
 from app.services.pdf_service import build_payment_slip_pdf
 
 router = APIRouter(prefix="/api/v1", tags=["Fees & Payments"])
@@ -83,7 +87,16 @@ def generate_fee_bills(
 
     amount = body.fee_amount if body.fee_amount is not None else Decimal(fee_head.default_amount)
     label = body.billing_label or month_name[body.billing_month]
-    due = max(Decimal("0.00"), amount - body.waiver_amount + body.fine_amount)
+    due = calculate_bill_net_payable(
+        fee_amount=amount,
+        waiver_amount=body.waiver_amount,
+        fine_amount=body.fine_amount,
+        payment_adjust=Decimal("0.00"),
+        admission_fee=body.admission_fee,
+        food_allowance=body.food_allowance,
+        egg_khash_expense=body.egg_khash_expense,
+        miscellaneous_expense=body.miscellaneous_expense,
+    )
 
     created: list[StudentFeeBill] = []
     for st in students:
@@ -99,6 +112,10 @@ def generate_fee_bills(
             fine_amount=body.fine_amount,
             paid_amount=Decimal("0.00"),
             due_amount=due,
+            admission_fee=body.admission_fee,
+            food_allowance=body.food_allowance,
+            egg_khash_expense=body.egg_khash_expense,
+            miscellaneous_expense=body.miscellaneous_expense,
             status="unpaid" if due > 0 else "paid",
         )
         db.add(bill)
@@ -129,11 +146,16 @@ def adjust_fee_bill(
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(bill, field, value)
 
-    net_payable = (
-        Decimal(bill.fee_amount)
-        - Decimal(bill.waiver_amount)
-        + Decimal(bill.fine_amount)
-        - Decimal(bill.payment_adjust)
+    net_payable = calculate_bill_net_payable(
+        fee_amount=bill.fee_amount,
+        waiver_amount=bill.waiver_amount,
+        fine_amount=bill.fine_amount,
+        payment_adjust=bill.payment_adjust,
+        uspc=bill.uspc,
+        admission_fee=bill.admission_fee,
+        food_allowance=bill.food_allowance,
+        egg_khash_expense=bill.egg_khash_expense,
+        miscellaneous_expense=bill.miscellaneous_expense,
     )
     bill.due_amount = max(Decimal("0.00"), net_payable - Decimal(bill.paid_amount))
     bill.status = "paid" if bill.due_amount == 0 else ("partial" if bill.paid_amount > 0 else "unpaid")

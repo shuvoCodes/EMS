@@ -47,6 +47,10 @@ class StudentFeeBill(TimestampMixin, InstitutionScopedMixin, Base):
     due_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     uspc: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
     payment_adjust: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
+    admission_fee: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    food_allowance: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    egg_khash_expense: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    miscellaneous_expense: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="unpaid", nullable=False, index=True)
 
 

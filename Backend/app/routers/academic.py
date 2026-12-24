@@ -259,10 +259,10 @@ def list_calendar_events(
     if academic_year_id is not None:
         query = query.filter(AcademicCalendarEvent.academic_year_id == academic_year_id)
     if start_date is not None:
-        query = query.filter(AcademicCalendarEvent.event_date >= start_date)
+        query = query.filter(AcademicCalendarEvent.start_event_date >= start_date)
     if end_date is not None:
-        query = query.filter(AcademicCalendarEvent.event_date <= end_date)
-    return [CalendarEventOut.model_validate(r) for r in query.order_by(AcademicCalendarEvent.event_date.asc()).all()]
+        query = query.filter(AcademicCalendarEvent.end_event_date <= end_date)
+    return [CalendarEventOut.model_validate(r) for r in query.order_by(AcademicCalendarEvent.start_event_date.asc()).all()]
 
 
 @router.post("/auto-promote", response_model=AutoPromotionOut)

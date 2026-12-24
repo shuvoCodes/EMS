@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://ems-r56y.onrender.com';
+// const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 const TOKEN_STORAGE_KEY = 'edu_expert_tokens';
 const pendingRequests = new Set();
@@ -45,7 +46,14 @@ export function setStoredTokens(tokens) {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     return;
   }
+
   localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens));
+}
+
+export function resolveApiUrl(url) {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE_URL}${url}`;
 }
 
 export const api = axios.create({

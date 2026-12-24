@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Avatar,
   Button,
   Chip,
   Dialog,
@@ -29,15 +30,17 @@ import {
   FaSms,
   FaUserShield,
   FaUserCheck,
+  FaUserCircle,
   FaUserGraduate,
   FaUserPlus,
   FaUserTie,
 } from 'react-icons/fa';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
+import { api, resolveApiUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import PopperMenu from './PopperMenu';
+const markazLogo = new URL('../assets/Markaz_logo.png', import.meta.url).href;
 
 const ROLE_LABELS = {
   admin: 'অ্যাডমিন',
@@ -67,7 +70,7 @@ const NAV_ITEMS = [
 ];
 
 export default function PortalLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -75,6 +78,10 @@ export default function PortalLayout() {
   const [notices, setNotices] = useState([]);
   const [pwdOpen, setPwdOpen] = useState(false);
   const [pwdForm, setPwdForm] = useState({ current_password: '', new_password: '' });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ full_name: '', email: '', phone: '' });
+  const [profileImage, setProfileImage] = useState(null);
+  const [profilePreview, setProfilePreview] = useState('');
 
   useEffect(() => {
     api
@@ -83,12 +90,30 @@ export default function PortalLayout() {
       .catch((err) => showToast(err.response?.data?.detail || 'নোটিশ লোড করা যায়নি।', 'error'));
   }, [showToast]);
 
+  useEffect(() => {
+    if (!profileImage) {
+      setProfilePreview('');
+      return undefined;
+    }
+    const preview = URL.createObjectURL(profileImage);
+    setProfilePreview(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [profileImage]);
+
   const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
 
-  const handleLogout = () => {
-    logout();
-    showToast('সফলভাবে লগআউট সম্পন্ন হয়েছে।', 'info');
-    navigate('/login');
+  const handleLogout = async () => {
+    try {
+      await logout();
+      showToast('সফলভাবে লগআউট সম্পন্ন হয়েছে।', 'info');
+    } catch (err) {
+      showToast(
+        err.response?.data?.detail || 'লগআউট ব্যর্থ হয়েছে।',
+        'error'
+      );
+    } finally {
+      navigate('/login');
+    }
   };
 
   const handlePasswordChange = async (e) => {
@@ -103,19 +128,59 @@ export default function PortalLayout() {
     }
   };
 
+  const openProfile = () => {
+    setProfileForm({
+      full_name: user?.full_name || '',
+      email: user?.email || '',
+      phone: user?.phone || '',
+    });
+    setProfileImage(null);
+    setProfileOpen(true);
+  };
+
+  const handleProfileSave = async (e) => {
+    e.preventDefault();
+    try {
+      await api.patch('/api/v1/auth/me', {
+        full_name: profileForm.full_name,
+        email: profileForm.email || null,
+        phone: profileForm.phone || null,
+      });
+      if (profileImage) {
+        const data = new FormData();
+        data.append('file', profileImage);
+        await api.post('/api/v1/auth/me/profile-image', data, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+      await refreshUser();
+      setProfileOpen(false);
+      showToast('প্রোফাইল সফলভাবে আপডেট হয়েছে।', 'success');
+    } catch (err) {
+      showToast(err.response?.data?.detail || 'প্রোফাইল আপডেট ব্যর্থ হয়েছে।', 'error');
+    }
+  };
+
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-200 w-72">
+    <div className="flex h-screen w-72 min-w-72 flex-col bg-slate-900 text-slate-200">
       <div className="flex items-center gap-3 px-5 py-4 border-b border-slate-800">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
+        {/* <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
           <FaGraduationCap className="text-xl text-amber-300" />
+        </div> */}
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5">
+          <img
+            src={markazLogo}
+            alt="Markajul Uloom Al Islamia Dhaka"
+            className="h-full w-full object-contain"
+          />
         </div>
         <div>
-          <h2 className="text-base font-bold text-white">এডু এক্সপার্ট</h2>
+          <h2 className="text-base font-bold text-white">মারকাযুল উলূম</h2>
           <p className="text-[11px] text-teal-300">অ্যাডমিন ও একাডেমিক পোর্টাল</p>
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 space-y-1">
         {visibleNav.map((item) => {
           const Icon = item.icon;
           return (
@@ -125,15 +190,14 @@ export default function PortalLayout() {
               end={item.end}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                `flex items-start gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium leading-snug transition ${isActive
+                  ? 'bg-teal-600 text-white shadow-sm'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`
               }
             >
               <Icon className="text-base shrink-0" />
-              <span>{item.label}</span>
+              <span className="min-w-0 flex-1">{item.label}</span>
             </NavLink>
           );
         })}
@@ -151,7 +215,7 @@ export default function PortalLayout() {
   return (
     <div className="min-h-screen flex bg-slate-50">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block shrink-0 no-print">{sidebarContent}</aside>
+      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 self-start no-print lg:block">{sidebarContent}</aside>
 
       {/* Mobile Drawer */}
       <Drawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
@@ -167,10 +231,10 @@ export default function PortalLayout() {
             </IconButton>
             <div>
               <h1 className="text-base font-bold text-slate-800">
-                এডু এক্সপার্ট ম্যানেজমেন্ট সিস্টেম
+                মারকাযুল উলূম আল ইসলামিয়া ঢাকা
               </h1>
               <p className="text-xs text-slate-500 hidden sm:block">
-                সকল ২৬টি মডিউল একক সমন্বিত ড্যাশবোর্ডে
+                দ্বীনি শিক্ষা, আধুনিক পরিচালনা
               </p>
             </div>
           </div>
@@ -233,9 +297,12 @@ export default function PortalLayout() {
                   type="button"
                   className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 hover:bg-slate-100 transition"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white">
+                  <Avatar
+                    src={resolveApiUrl(user?.profile_image_url) || undefined}
+                    sx={{ width: 32, height: 32, bgcolor: '#0f766e', fontSize: 12 }}
+                  >
                     {user?.full_name?.[0]?.toUpperCase() || 'U'}
-                  </div>
+                  </Avatar>
                   <div className="text-left hidden sm:block">
                     <p className="text-xs font-bold text-slate-800 leading-tight">{user?.full_name}</p>
                     <Chip
@@ -254,6 +321,16 @@ export default function PortalLayout() {
                     <p className="text-xs font-bold text-slate-800">{user?.full_name}</p>
                     <p className="text-[11px] text-slate-500">ইউজার: {user?.username}</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      openProfile();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <FaUserCircle className="text-teal-700" /> প্রোফাইল সম্পাদনা করুন
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -284,6 +361,55 @@ export default function PortalLayout() {
           <Outlet />
         </main>
       </div>
+
+      <Dialog open={profileOpen} onClose={() => setProfileOpen(false)} maxWidth="xs" fullWidth>
+        <form onSubmit={handleProfileSave}>
+          <DialogTitle>নিজের প্রোফাইল</DialogTitle>
+          <DialogContent className="space-y-4 pt-2">
+            <div className="flex items-center gap-4">
+              <Avatar
+                src={profilePreview || resolveApiUrl(user?.profile_image_url) || undefined}
+                sx={{ width: 72, height: 72, bgcolor: '#0f766e' }}
+              >
+                {user?.full_name?.[0]?.toUpperCase() || 'U'}
+              </Avatar>
+              <Button component="label" variant="outlined" size="small">
+                ছবি নির্বাচন করুন
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  hidden
+                  onChange={(e) => setProfileImage(e.target.files?.[0] || null)}
+                />
+              </Button>
+            </div>
+            <TextField
+              label="নাম"
+              value={profileForm.full_name}
+              onChange={(e) => setProfileForm((prev) => ({ ...prev, full_name: e.target.value }))}
+              fullWidth
+              required
+            />
+            <TextField
+              label="ইমেইল"
+              type="email"
+              value={profileForm.email}
+              onChange={(e) => setProfileForm((prev) => ({ ...prev, email: e.target.value }))}
+              fullWidth
+            />
+            <TextField
+              label="মোবাইল"
+              value={profileForm.phone}
+              onChange={(e) => setProfileForm((prev) => ({ ...prev, phone: e.target.value }))}
+              fullWidth
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setProfileOpen(false)}>বাতিল</Button>
+            <Button type="submit" variant="contained">সংরক্ষণ করুন</Button>
+          </DialogActions>
+        </form>
+      </Dialog>
 
       {/* Password Change Dialog */}
       <Dialog open={pwdOpen} onClose={() => setPwdOpen(false)} maxWidth="xs" fullWidth>

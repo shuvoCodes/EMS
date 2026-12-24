@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -77,6 +78,7 @@ def create_refresh_token(
         "role": role,
         "institution_id": institution_id,
         "type": "refresh",
+        "jti": str(uuid4()),
         "exp": expire,
         "iat": datetime.now(UTC),
     }

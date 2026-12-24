@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: 'SolaimanLipi';
-  src: url('./assets/fonts/SolaimanLipi.woff2') format('woff2');
+  font-family: 'Kalpurush';
+  src: url('./assets/fonts/Kalpurush.ttf') format('truetype');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -14,7 +14,7 @@ html {
 
 @layer base {
   body {
-    font-family: 'SolaimanLipi', system-ui, -apple-system, sans-serif;
+    font-family: 'Kalpurush', system-ui, -apple-system, sans-serif;
     font-size: 16px;
   }
 }

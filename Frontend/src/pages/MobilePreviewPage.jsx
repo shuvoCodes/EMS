@@ -57,7 +57,7 @@ export default function MobilePreviewPage() {
       {dashboard && (
         <div className="space-y-5">
           <Paper className="rounded-2xl border border-slate-200 p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">{dashboard.institution || 'Edu Expert'}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">মারকাযুল উলূম আল ইসলামিয়া ঢাকা</p>
             <h3 className="mt-1 text-xl font-bold text-slate-800">{teacher?.name || student?.name}</h3>
             <p className="text-sm text-slate-500">{teacher ? `${teacher.designation} · ${teacher.employee_code || user?.username}` : `${student?.student_code} · রোল ${student?.class_roll}`}</p>
           </Paper>

@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -22,6 +22,7 @@ class Employee(TimestampMixin, InstitutionScopedMixin, Base):
     department: Mapped[str | None] = mapped_column(String(100))
     blood_group: Mapped[str | None] = mapped_column(String(10))
     dob: Mapped[date | None] = mapped_column(Date)
+    nid: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     mobile: Mapped[str] = mapped_column(String(30), nullable=False)
     email: Mapped[str | None] = mapped_column(String(120))
     photo_url: Mapped[str | None] = mapped_column(String(255))

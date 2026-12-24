@@ -32,6 +32,7 @@ class CertificateRecord(TimestampMixin, InstitutionScopedMixin, Base):
     leaving_reason: Mapped[str | None] = mapped_column(String(255))
     conduct_remark: Mapped[str | None] = mapped_column(String(255))
     body_text: Mapped[str | None] = mapped_column(Text)
+    is_void: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class Notice(TimestampMixin, InstitutionScopedMixin, Base):

@@ -22,6 +22,39 @@ from app.models.student import Student
 settings = get_settings()
 
 
+def calculate_bill_net_payable(
+    *,
+    fee_amount: Decimal,
+    waiver_amount: Decimal,
+    fine_amount: Decimal,
+    payment_adjust: Decimal,
+    uspc: Decimal = Decimal("0.00"),
+    admission_fee: Decimal | None = None,
+    food_allowance: Decimal | None = None,
+    egg_khash_expense: Decimal | None = None,
+    miscellaneous_expense: Decimal | None = None,
+) -> Decimal:
+    """Calculate the amount a student must pay for one bill."""
+    charges = sum(
+        (
+            Decimal(fee_amount),
+            Decimal(admission_fee or 0),
+            Decimal(food_allowance or 0),
+            Decimal(egg_khash_expense or 0),
+            Decimal(miscellaneous_expense or 0),
+            Decimal(uspc),
+        ),
+        Decimal("0.00"),
+    )
+    net_payable = (
+        charges
+        - Decimal(waiver_amount)
+        + Decimal(fine_amount)
+        - Decimal(payment_adjust)
+    )
+    return max(Decimal("0.00"), net_payable)
+
+
 def _new_ref(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10].upper()}"
 
@@ -33,11 +66,16 @@ def apply_bill_payment(
 ) -> None:
     """Update StudentFeeBill paid/due amounts and status."""
     new_paid = Decimal(bill.paid_amount) + paid_amount
-    net_payable = (
-        Decimal(bill.fee_amount)
-        - Decimal(bill.waiver_amount)
-        + Decimal(bill.fine_amount)
-        - Decimal(bill.payment_adjust)
+    net_payable = calculate_bill_net_payable(
+        fee_amount=bill.fee_amount,
+        waiver_amount=bill.waiver_amount,
+        fine_amount=bill.fine_amount,
+        payment_adjust=bill.payment_adjust,
+        uspc=bill.uspc,
+        admission_fee=bill.admission_fee,
+        food_allowance=bill.food_allowance,
+        egg_khash_expense=bill.egg_khash_expense,
+        miscellaneous_expense=bill.miscellaneous_expense,
     )
     new_due = max(Decimal("0.00"), net_payable - new_paid)
     bill.paid_amount = new_paid

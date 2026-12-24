@@ -11,7 +11,7 @@ from app.models.academic import (
     Shift,
     Subject,
 )
-from app.models.auth_tenant import Institution, User
+from app.models.auth_tenant import Institution, RefreshToken, User
 from app.models.documents import CertificateRecord, Notice, SMSLog
 from app.models.exam import Exam, ExamMark, ExamSchedule, ResultSnapshot
 from app.models.finance import (
@@ -30,33 +30,62 @@ from app.models.hr import (
 )
 from app.models.inventory import AssetItem, InventoryItem, InventorySale
 from app.models.student import AdmissionApplication, Student
+from app.models.system import (
+    AuditLog,
+    Department,
+    Designation,
+    FeeStructure,
+    GradingScale,
+    GuardianLink,
+    Holiday,
+    InstitutionSetting,
+    PasswordResetOTP,
+    PromotionBatch,
+    PublicContact,
+    PushDevice,
+    SMSTemplate,
+)
 
 __all__ = [
     "AcademicCalendarEvent",
     "AcademicGroup",
     "AcademicYear",
     "AdmissionApplication",
+    "AuditLog",
     "AssetItem",
     "CertificateRecord",
     "ClassRoutine",
     "DayBookEntry",
+    "Department",
+    "Designation",
     "Employee",
     "EmployeeAttendance",
     "Exam",
     "ExamMark",
     "ExamSchedule",
     "FeeHead",
+    "FeeStructure",
     "Institution",
+    "InstitutionSetting",
     "InventoryItem",
     "InventorySale",
     "LeaveApplication",
     "LedgerAccount",
     "Medium",
+    "GradingScale",
+    "GuardianLink",
+    "Holiday",
     "Notice",
     "PaymentTransaction",
+    "PasswordResetOTP",
     "PayrollRecord",
+    "PromotionBatch",
+    "PublicContact",
+    "PushDevice",
+    "RefreshToken",
     "ResultSnapshot",
     "SMSLog",
+    "SMSTemplate",
     "SchoolClass",
     "Section",
     "Shift",

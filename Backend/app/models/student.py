@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -38,6 +38,7 @@ class AdmissionApplication(TimestampMixin, InstitutionScopedMixin, Base):
     father_name: Mapped[str] = mapped_column(String(150), nullable=False)
     mother_name: Mapped[str] = mapped_column(String(150), nullable=False)
     dob: Mapped[date | None] = mapped_column(Date)
+    birth_certificate_no: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     gender: Mapped[str | None] = mapped_column(String(20))
     religion: Mapped[str | None] = mapped_column(String(40))
     blood_group: Mapped[str | None] = mapped_column(String(10))
@@ -65,6 +66,7 @@ class Student(TimestampMixin, InstitutionScopedMixin, Base):
     father_name: Mapped[str] = mapped_column(String(150), nullable=False)
     mother_name: Mapped[str] = mapped_column(String(150), nullable=False)
     dob: Mapped[date | None] = mapped_column(Date)
+    birth_certificate_no: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     gender: Mapped[str | None] = mapped_column(String(20))
     religion: Mapped[str | None] = mapped_column(String(40))
     blood_group: Mapped[str | None] = mapped_column(String(10))

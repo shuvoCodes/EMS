@@ -45,9 +45,18 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const logout = () => {
-    setStoredTokens(null);
-    setUser(null);
+  const logout = async () => {
+    const tokens = getStoredTokens();
+    try {
+      if (tokens?.refresh_token) {
+        await api.post('/api/v1/auth/logout', {
+          refresh_token: tokens.refresh_token,
+        });
+      }
+    } finally {
+      setStoredTokens(null);
+      setUser(null);
+    }
   };
 
   const hasRole = (...roles) => {

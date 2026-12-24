@@ -34,6 +34,24 @@ from the direct connection URL. Redeploy after saving the environment variable.
 
 Open interactive Swagger docs at `http://127.0.0.1:8000/docs` and authenticate using the **Authorize** button (`OAuth2PasswordRequestForm` at `POST /api/v1/auth/login`).
 
+## Added Operational Endpoints
+
+The backend now includes upload, admin dashboard, audit, readiness, institution
+settings, password recovery, and missing CRUD/list surfaces for:
+
+- Academic taxonomy/routines/calendar, admissions, students, guardians, transfers
+- Student/employee attendance, leaves, holidays, and leave balance
+- Exams, marks, grading scales, result lookup, and unpublish
+- Payments, bills, fee structures, due list, and fee statements
+- Accounts vouchers, summaries, day-book close/PDF, and ledger accounts
+- Employees, payroll/payslip, designations, and departments
+- Inventory items/stock-in/sales/returns, low-stock, and assets
+- Notices, SMS templates/balance/delivery callback
+- Bulk admit-card/report-card PDFs and public institution website data
+- Mobile push devices, student/teacher page data, app version, and profile edit
+
+Use `/docs` for request/response schemas and exact route parameters.
+
 ### Default Demo Accounts (Seeded Automatically)
 
 | Role | Username | Password |

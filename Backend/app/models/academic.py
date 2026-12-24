@@ -134,7 +134,8 @@ class AcademicCalendarEvent(TimestampMixin, InstitutionScopedMixin, Base):
     academic_year_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("academic_years.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    start_event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    end_event_date: Mapped[date] = mapped_column(Date, nullable=True)
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     event_code: Mapped[str] = mapped_column(String(10), nullable=False, default="Ev")
     is_open_day: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

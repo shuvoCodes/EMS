@@ -18,6 +18,7 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     phone: str | None = None
+    profile_image_url: str | None = None
     is_active: bool
     student_profile_id: int | None = None
     employee_profile_id: int | None = None
@@ -39,6 +40,12 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str
 
 
+class MessageOut(BaseModel):
+    """Typed success response."""
+
+    message: str
+
+
 class UserCreate(BaseModel):
     """Create a user account within an institution."""
 
@@ -51,9 +58,35 @@ class UserCreate(BaseModel):
         default="student",
         pattern="^(admin|principal|accountant|teacher|student|guardian)$",
     )
-    institution_id: int | None = None
     student_profile_id: int | None = None
     employee_profile_id: int | None = None
+
+
+class UserUpdate(BaseModel):
+    """Partial user-account update."""
+
+    full_name: str | None = Field(None, min_length=2, max_length=150)
+    email: str | None = None
+    phone: str | None = None
+    role: str | None = Field(
+        None,
+        pattern="^(admin|principal|accountant|teacher|student|guardian)$",
+    )
+    is_active: bool | None = None
+
+
+class UserProfileUpdate(BaseModel):
+    """Fields the authenticated user may update on their own profile."""
+
+    full_name: str | None = Field(None, min_length=2, max_length=150)
+    email: str | None = None
+    phone: str | None = None
+
+
+class PasswordResetRequest(BaseModel):
+    """Admin password reset payload."""
+
+    new_password: str = Field(..., min_length=4, max_length=128)
 
 
 class PasswordChangeRequest(BaseModel):
